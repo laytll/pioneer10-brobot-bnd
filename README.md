@@ -42,4 +42,4 @@ When using `create_inference_stream()`, the _network_ arguments' valid strings a
 ## What was changed from the standard dev kit
 - WiFi was added
 - Keyboard locale was changed in OS GUI
-- 
+- SD card was added to try and alleviate eMMC from swap [Guide by Saad] (https://github.com/laytll/axelera/blob/main/board_preparation/AetinaRK3588_MetisM2_setup.md#set-up-sd-card-to-extend-storage-and-swap-file)
