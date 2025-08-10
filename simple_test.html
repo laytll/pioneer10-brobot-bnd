@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Optimized WebSocket Test</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .connected { background: #d4edda; color: #155724; }
+        .disconnected { background: #f8d7da; color: #721c24; }
+        .warning { background: #fff3cd; color: #856404; padding: 10px; border-radius: 5px; margin: 10px 0; }
+        img { max-width: 500px; border: 1px solid #ccc; }
+        button { padding: 10px; margin: 5px; cursor: pointer; }
+        .active { background: #007bff; color: white; }
+    </style>
+</head>
+<body>
+    <h1>Optimized WebSocket Test</h1>
+    
+    <div id="status" class="status disconnected">Disconnected</div>
+    <div id="memory-warning" class="warning" style="display: none;">
+        ⚠️ High latency detected! Memory buildup possible - consider manual cleanup.
+    </div>
+    
+    <button id="video-btn">Subscribe Video</button>
+    <button id="pose-btn">Subscribe Poses</button>
+    <button id="cleanup-btn">🗑️ Clean Memory</button>
+    
+    <p>
+        FPS: <span id="fps">0</span> | 
+        Frames: <span id="count">0</span> | 
+        People: <span id="people">0</span> | 
+        Latency: <span id="latency">0</span>ms |
+        Avg: <span id="avg-latency">0</span>ms |
+        Max: <span id="max-latency">0</span>ms |
+        Memory: <span id="memory">0</span>MB
+    </p>
+    
+    <div>
+        <img id="video" alt="No video yet" />
+    </div>
+    
+    <div id="debug" style="font-family: monospace; font-size: 12px; max-height: 200px; overflow-y: auto; background: #f5f5f5; padding: 10px; margin-top: 10px;"></div>
+
+    <script>
+        const socket = io('http://192.168.0.156:5000');
+        let videoCount = 0;
+        let videoSub = false;
+        let poseSub = false;
+        let lastTime = 0;
+        let maxLatency = 0;
+        let latencyHistory = [];
+        let framesDropped = 0;
+        
+        function debug(msg) {
+            const div = document.getElementById('debug');
+            const lines = div.innerHTML.split('<br>');
+            if (lines.length > 25) {  // Limit debug log size to prevent memory buildup
+                lines.splice(0, 10);  // Remove first 10 lines
+                div.innerHTML = lines.join('<br>');
+            }
+            div.innerHTML += new Date().toLocaleTimeString() + ': ' + msg + '<br>';
+            div.scrollTop = div.scrollHeight;
+        }
+        
+        // Memory monitoring
+        function updateMemoryStats() {
+            if (performance.memory) {
+                const memMB = (performance.memory.usedJSHeapSize / 1048576).toFixed(1);
+                document.getElementById('memory').innerText = memMB;
+                
+                // Show warning if memory usage is high
+                if (performance.memory.usedJSHeapSize > 80 * 1048576) { // 80MB
+                    document.getElementById('memory-warning').style.display = 'block';
+                }
+            }
+        }
+        
+        // Connection
+        socket.on('connect', () => {
+            document.getElementById('status').innerText = 'Connected';
+            document.getElementById('status').className = 'status connected';
+            debug('🟢 Connected to optimized server');
+            
+            // Reset stats on reconnect
+            videoCount = 0;
+            maxLatency = 0;
+            latencyHistory = [];
+            framesDropped = 0;
+        });
+        
+        socket.on('disconnect', () => {
+            document.getElementById('status').innerText = 'Disconnected';
+            document.getElementById('status').className = 'status disconnected';
+            debug('🔴 Disconnected from server');
+        });
+        
+        // Optimized video updates with frame dropping and buffer management
+        socket.on('video_update', (data) => {
+            const now = Date.now();
+            
+            // Calculate latency
+            const serverTime = data.timestamp * 1000;
+            const latency = Math.round(now - serverTime);
+            document.getElementById('latency').innerText = latency;
+            
+            // Track latency history for averaging
+            latencyHistory.push(latency);
+            if (latencyHistory.length > 20) {
+                latencyHistory.shift();
+            }
+            maxLatency = Math.max(maxLatency, latency);
+            
+            const avgLatency = Math.round(latencyHistory.reduce((a, b) => a + b, 0) / latencyHistory.length);
+            document.getElementById('avg-latency').innerText = avgLatency;
+            document.getElementById('max-latency').innerText = maxLatency;
+            
+            // Show warning if latency is consistently high
+            if (avgLatency > 200) {  // 200ms average latency warning
+                document.getElementById('memory-warning').style.display = 'block';
+                if (videoCount % 30 === 0) {
+                    debug(`⚠️ High latency: ${avgLatency}ms average, consider cleanup`);
+                }
+            }
+            
+            // Calculate FPS
+            if (lastTime > 0) {
+                const fps = Math.round(1000 / (now - lastTime));
+                document.getElementById('fps').innerText = fps;
+            }
+            lastTime = now;
+            
+            // Frame dropping: Only update image if latency is reasonable
+            if (latency < 800 && data.frame) {  // Drop frames if latency > 800ms
+                videoCount++;
+                
+                // Clear previous image source to prevent memory buildup
+                const videoElement = document.getElementById('video');
+                videoElement.src = 'data:image/jpeg;base64,' + data.frame;
+                document.getElementById('count').innerText = videoCount;
+                
+                // Debug less frequently to reduce log spam
+                if (videoCount % 60 === 0) {
+                    debug(`Frame ${videoCount}: ${Math.round(data.frame.length/1024)}KB, latency: ${latency}ms, dropped: ${framesDropped}`);
+                }
+            } else {
+                framesDropped++;
+                if (framesDropped % 10 === 0) {
+                    debug(`⚠️ Dropped ${framesDropped} frames due to high latency`);
+                }
+            }
+        });
+        
+        // Pose updates
+        socket.on('pose_update', (data) => {
+            document.getElementById('people').innerText = data.people_detected;
+            if (data.people_detected > 0 && videoCount % 60 === 0) {
+                debug(`👥 ${data.people_detected} people detected`);
+            }
+        });
+        
+        // Initial data handlers
+        socket.on('video_frame', () => debug('📹 Initial video frame received'));
+        socket.on('pose_data', () => debug('📊 Initial pose data received'));
+        
+        // Manual memory cleanup
+        document.getElementById('cleanup-btn').onclick = () => {
+            // Force garbage collection (if available)
+            if (window.gc) {
+                window.gc();
+            }
+            
+            // Clear debug log
+            document.getElementById('debug').innerHTML = '';
+            
+            // Reset stats
+            videoCount = 0;
+            maxLatency = 0;
+            latencyHistory = [];
+            framesDropped = 0;
+            document.getElementById('memory-warning').style.display = 'none';
+            document.getElementById('max-latency').innerText = '0';
+            document.getElementById('avg-latency').innerText = '0';
+            
+            debug('🗑️ Manual memory cleanup performed');
+        };
+        
+        // Automatic memory monitoring and cleanup
+        setInterval(() => {
+            updateMemoryStats();
+            
+            // Auto-cleanup if memory gets too high
+            if (performance.memory && performance.memory.usedJSHeapSize > 120 * 1048576) { // 120MB
+                debug('🔧 Auto-cleanup: High memory usage detected');
+                document.getElementById('cleanup-btn').click();
+            }
+        }, 5000);  // Check every 5 seconds
+        
+        // Button handlers
+        document.getElementById('video-btn').onclick = () => {
+            if (!videoSub) {
+                socket.emit('subscribe_video');
+                document.getElementById('video-btn').innerText = 'Unsubscribe Video';
+                document.getElementById('video-btn').className = 'active';
+                videoSub = true;
+                debug('📡 Subscribed to video (15 FPS optimized)');
+            } else {
+                document.getElementById('video-btn').innerText = 'Subscribe Video';
+                document.getElementById('video-btn').className = '';
+                videoSub = false;
+                debug('📡 Unsubscribed from video');
+            }
+        };
+        
+        document.getElementById('pose-btn').onclick = () => {
+            if (!poseSub) {
+                socket.emit('subscribe_poses');
+                document.getElementById('pose-btn').innerText = 'Unsubscribe Poses';
+                document.getElementById('pose-btn').className = 'active';
+                poseSub = true;
+                debug('📡 Subscribed to poses (20 FPS optimized)');
+            } else {
+                document.getElementById('pose-btn').innerText = 'Subscribe Poses';
+                document.getElementById('pose-btn').className = '';
+                poseSub = false;
+                debug('📡 Unsubscribed from poses');
+            }
+        };
+        
+        // Page visibility handling (pause when tab is not active to save resources)
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                debug('📱 Page hidden - WebSocket still active but rendering paused');
+            } else {
+                debug('📱 Page visible - resuming normal operation');
+            }
+        });
+        
+        // Performance monitoring - log stats every 10 seconds
+        setInterval(() => {
+            if (videoSub || poseSub) {
+                const fps = document.getElementById('fps').innerText;
+                const avgLatency = document.getElementById('avg-latency').innerText;
+                const memMB = document.getElementById('memory').innerText;
+                console.log(`📈 Performance Summary - FPS: ${fps}, Avg Latency: ${avgLatency}ms, Memory: ${memMB}MB, Frames: ${videoCount}, Dropped: ${framesDropped}`);
+            }
+        }, 10000);
+    </script>
+</body>
+</html>

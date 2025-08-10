@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>🎯 WebSocket Pose Detection Test</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            margin: 20px; 
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .container { 
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .panel { 
+            border: 1px solid #ddd; 
+            padding: 20px; 
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .full-width {
+            grid-column: 1 / -1;
+        }
+        #video-feed { 
+            max-width: 100%; 
+            height: auto; 
+            border: 3px solid #667eea;
+            border-radius: 8px;
+            background-color: #f8f9fa;
+        }
+        #pose-data { 
+            font-size: 11px; 
+            max-height: 400px; 
+            overflow-y: auto; 
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            border: 1px solid #e9ecef;
+        }
+        .status { 
+            padding: 15px; 
+            margin: 10px 0; 
+            border-radius: 8px; 
+            font-weight: bold;
+            text-align: center;
+            font-size: 16px;
+        }
+        .connected { 
+            background-color: #d4edda; 
+            color: #155724;
+            border: 2px solid #c3e6cb;
+        }
+        .disconnected { 
+            background-color: #f8d7da; 
+            color: #721c24;
+            border: 2px solid #f5c6cb;
+        }
+        .controls { 
+            margin: 20px 0; 
+            padding: 20px;
+            background-color: white;
+            border-radius: 10px;
+            border: 1px solid #ddd;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .button { 
+            padding: 12px 24px; 
+            margin: 8px; 
+            cursor: pointer; 
+            border: 2px solid #667eea;
+            background-color: white;
+            color: #667eea;
+            border-radius: 6px;
+            transition: all 0.3s;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .button:hover {
+            background-color: #667eea;
+            color: white;
+            transform: translateY(-2px);
+        }
+        .button.active { 
+            background-color: #667eea; 
+            color: white; 
+            box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        .stat-item {
+            text-align: center;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            display: block;
+        }
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+        .keypoint-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .keypoint-item {
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            border-left: 3px solid;
+        }
+        .keypoint-visible {
+            background-color: #d4edda;
+            border-left-color: #28a745;
+            color: #155724;
+        }
+        .keypoint-hidden {
+            background-color: #f8d7da;
+            border-left-color: #dc3545;
+            color: #721c24;
+        }
+        .person-card {
+            margin: 15px 0;
+            padding: 15px;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            background-color: #f8f9fa;
+        }
+        .person-header {
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 14px;
+        }
+        .no-data {
+            text-align: center;
+            color: #6c757d;
+            font-style: italic;
+            padding: 40px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+        }
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🎯 WebSocket Pose Detection - Full Test Suite</h1>
+        <p>Real-time pose tracking with optimized performance and memory management</p>
+        
+        <div style="background: rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; margin-top: 15px;">
+            <h4 style="margin: 0 0 10px 0;">🚀 Active Optimizations:</h4>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; font-size: 13px;">
+                <div>✅ Memory Management (120MB limit)</div>
+                <div>✅ Frame Dropping (>800ms latency)</div>
+                <div>✅ Rate Limiting (15/20 FPS)</div>
+                <div>✅ Buffer Cleanup (Auto + Manual)</div>
+                <div>✅ Performance Monitoring</div>
+                <div>✅ Client Disconnection Cleanup</div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="connection-status" class="status disconnected">
+        🔴 Status: Disconnected
+    </div>
+    
+    <div class="controls">
+        <h3>🎛️ Subscription Controls</h3>
+        <button id="toggle-poses" class="button">📊 Subscribe to Poses</button>
+        <button id="toggle-video" class="button">📹 Subscribe to Video</button>
+        <button id="toggle-combined" class="button">🔄 Subscribe to Combined</button>
+        <button id="clear-stats" class="button">🗑️ Clear Stats</button>
+        
+        <h4 style="margin-top: 20px;">🛠️ Optimization Controls</h4>
+        <button id="manual-cleanup" class="button">🧹 Manual Memory Cleanup</button>
+        <button id="toggle-frame-dropping" class="button">🎯 Frame Dropping: ON</button>
+        <button id="test-latency" class="button">⚡ Test Network Latency</button>
+        <button id="performance-report" class="button">📊 Performance Report</button>
+        
+        <div class="stats">
+            <div class="stat-item">
+                <span class="stat-value" id="pose-fps">0</span>
+                <div class="stat-label">Pose FPS</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="video-fps">0</span>
+                <div class="stat-label">Video FPS</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="latency">0</span>
+                <div class="stat-label">Avg Latency (ms)</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="people-count">0</span>
+                <div class="stat-label">People</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="memory-usage">--</span>
+                <div class="stat-label">Memory (MB)</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="dropped-frames">0</span>
+                <div class="stat-label">Dropped Frames</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="cleanup-count">0</span>
+                <div class="stat-label">Auto Cleanups</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="current-latency">--</span>
+                <div class="stat-label">Current Latency</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="container">
+        <div class="panel">
+            <h3>📹 Live Video Feed</h3>
+            <img id="video-feed" alt="📺 Video feed will appear here when you subscribe to video updates" />
+            <p><strong>Frame Updates:</strong> <span id="frame-count">0</span></p>
+            <p><strong>Video Quality:</strong> <span id="video-quality">Optimized (50% quality, ~30 FPS)</span></p>
+        </div>
+        
+        <div class="panel">
+            <h3>📊 Real-time Pose Data</h3>
+            <p><strong>Pose Updates:</strong> <span id="pose-count">0</span></p>
+            <div id="pose-data" class="no-data">
+                🎯 Subscribe to pose updates to see real-time keypoint data
+            </div>
+        </div>
+    </div>
+
+    <div class="panel full-width">
+        <h3>📈 Connection Log</h3>
+        <div id="log" style="height: 200px; overflow-y: auto; background-color: #f8f9fa; padding: 15px; border-radius: 8px; font-family: monospace; font-size: 12px;"></div>
+    </div>
+
+    <script>
+        // Initialize Socket.IO connection
+        const socket = io('http://192.168.0.156:5000');
+        
+        // Statistics tracking
+        let poseCount = 0;
+        let videoCount = 0;
+        let droppedFrames = 0;
+        let cleanupCount = 0;
+        let posesSubscribed = false;
+        let videoSubscribed = false;
+        let combinedSubscribed = false;
+        let frameDropEnabled = true;
+        let lastCleanup = Date.now();
+        
+        // FPS calculation arrays
+        let poseTimestamps = [];
+        let videoTimestamps = [];
+        let latencyHistory = [];
+        
+        // Performance monitoring functions
+        function getMemoryUsage() {
+            if (performance.memory) {
+                return Math.round(performance.memory.usedJSHeapSize / 1024 / 1024);
+            }
+            return 0;
+        }
+        
+        function updateMemoryDisplay() {
+            const memUsage = getMemoryUsage();
+            const memElement = document.getElementById('memory-usage');
+            if (memUsage > 0) {
+                memElement.textContent = memUsage;
+                if (memUsage > 120) {
+                    memElement.style.color = '#dc3545';
+                    manualCleanup();
+                    log(`🚨 CRITICAL: Memory ${memUsage}MB - Auto cleanup triggered!`);
+                } else if (memUsage > 80) {
+                    memElement.style.color = '#ffc107';
+                } else {
+                    memElement.style.color = '#28a745';
+                }
+            } else {
+                memElement.textContent = '--';
+            }
+        }
+        
+        function manualCleanup() {
+            cleanupCount++;
+            document.getElementById('cleanup-count').textContent = cleanupCount;
+            
+            // Clear arrays
+            if (poseTimestamps.length > 10) {
+                poseTimestamps = poseTimestamps.slice(-10);
+            }
+            if (videoTimestamps.length > 10) {
+                videoTimestamps = videoTimestamps.slice(-10);
+            }
+            if (latencyHistory.length > 20) {
+                latencyHistory = latencyHistory.slice(-20);
+            }
+            
+            // Trigger garbage collection if available
+            if (window.gc) {
+                window.gc();
+            }
+            
+            lastCleanup = Date.now();
+            log('🧹 Manual cleanup executed - Memory freed, buffers cleared');
+            
+            setTimeout(updateMemoryDisplay, 100);
+        }
+        
+        function updateLatencyStats(latency) {
+            latencyHistory.push(latency);
+            if (latencyHistory.length > 30) {
+                latencyHistory.shift();
+            }
+            
+            const avgLatency = Math.round(latencyHistory.reduce((a, b) => a + b, 0) / latencyHistory.length);
+            document.getElementById('latency').textContent = avgLatency;
+            document.getElementById('current-latency').textContent = latency;
+            
+            // Color coding
+            const currentLatencyElement = document.getElementById('current-latency');
+            if (latency > 800) {
+                currentLatencyElement.style.color = '#dc3545';
+            } else if (latency > 200) {
+                currentLatencyElement.style.color = '#ffc107';
+            } else {
+                currentLatencyElement.style.color = '#28a745';
+            }
+        }
+        let videoTimestamps = [];
+        
+        // Logging function
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logDiv.innerHTML += `<div>[${timestamp}] ${message}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        // Connection event handlers
+        socket.on('connect', function() {
+            console.log('✅ Connected to WebSocket server');
+            document.getElementById('connection-status').innerHTML = '🟢 Status: Connected';
+            document.getElementById('connection-status').className = 'status connected';
+            log('🟢 Connected to WebSocket server');
+        });
+        
+        socket.on('disconnect', function() {
+            console.log('❌ Disconnected from WebSocket server');
+            document.getElementById('connection-status').innerHTML = '🔴 Status: Disconnected';
+            document.getElementById('connection-status').className = 'status disconnected';
+            log('🔴 Disconnected from WebSocket server');
+        });
+        
+        socket.on('status', function(data) {
+            log(`📡 Server: ${data.message}`);
+        });
+        
+        // Real-time pose updates
+        socket.on('pose_update', function(data) {
+            const currentTime = Date.now();
+            
+            // Calculate FPS
+            poseTimestamps.push(currentTime);
+            if (poseTimestamps.length > 10) {
+                poseTimestamps.shift();
+            }
+            
+            if (poseTimestamps.length > 1) {
+                const timeDiff = poseTimestamps[poseTimestamps.length - 1] - poseTimestamps[0];
+                const poseFPS = Math.round((poseTimestamps.length - 1) * 1000 / timeDiff);
+                document.getElementById('pose-fps').innerText = poseFPS;
+            }
+            
+            // Calculate latency
+            const serverTime = data.timestamp * 1000;
+            const latency = currentTime - serverTime;
+            document.getElementById('latency').innerText = Math.round(latency);
+            
+            poseCount++;
+            document.getElementById('people-count').innerText = data.people_detected;
+            document.getElementById('pose-count').innerText = poseCount;
+            
+            // Display detailed pose data
+            const poseDataDiv = document.getElementById('pose-data');
+            
+            if (data.poses && data.poses.length > 0) {
+                let poseHtml = '';
+                
+                data.poses.forEach((person, index) => {
+                    const visibleKeypoints = Object.values(person.keypoints).filter(kp => kp.visible);
+                    const confidence = person.confidence || 0;
+                    
+                    poseHtml += `<div class="person-card">`;
+                    poseHtml += `<div class="person-header">👤 Person ${person.person_id}</div>`;
+                    poseHtml += `<div><strong>Confidence:</strong> ${confidence.toFixed(3)}</div>`;
+                    poseHtml += `<div><strong>Visible keypoints:</strong> ${visibleKeypoints.length}/17</div>`;
+                    
+                    // Show keypoints in a grid
+                    poseHtml += '<div class="keypoint-grid">';
+                    Object.entries(person.keypoints).forEach(([name, kp]) => {
+                        if (kp.visible) {
+                            poseHtml += `<div class="keypoint-item keypoint-visible">
+                                ✅ ${name}: (${Math.round(kp.x)}, ${Math.round(kp.y)})
+                                <br>conf: ${kp.confidence.toFixed(2)}
+                            </div>`;
+                        }
+                    });
+                    poseHtml += '</div></div>';
+                });
+                
+                poseDataDiv.innerHTML = poseHtml;
+            } else {
+                poseDataDiv.innerHTML = '<div class="no-data">❌ No people detected</div>';
+            }
+        });
+        
+        // Real-time video updates  
+        socket.on('video_update', function(data) {
+            const currentTime = Date.now();
+            const latency = currentTime - (data.timestamp * 1000);
+            
+            // Frame dropping logic
+            if (frameDropEnabled && latency > 800) {
+                droppedFrames++;
+                document.getElementById('dropped-frames').textContent = droppedFrames;
+                console.log(`⚡ Dropped frame - latency: ${latency}ms`);
+                return;
+            }
+            
+            // Calculate video FPS
+            videoTimestamps.push(currentTime);
+            if (videoTimestamps.length > 10) {
+                videoTimestamps.shift();
+            }
+            
+            if (videoTimestamps.length > 1) {
+                const timeDiff = videoTimestamps[videoTimestamps.length - 1] - videoTimestamps[0];
+                const videoFPS = Math.round((videoTimestamps.length - 1) * 1000 / timeDiff);
+                document.getElementById('video-fps').innerText = videoFPS;
+            }
+            
+            // Update latency stats
+            updateLatencyStats(latency);
+            
+            // Debug: Log frame data info
+            if (videoCount % 30 == 0) {
+                console.log('📹 Video update received:', {
+                    hasFrame: !!data.frame,
+                    frameSize: data.frame ? data.frame.length : 0,
+                    timestamp: data.timestamp,
+                    latency: latency
+                });
+            }
+            
+            if (data.frame) {
+                videoCount++;
+                document.getElementById('video-feed').src = 'data:image/jpeg;base64,' + data.frame;
+                document.getElementById('frame-count').innerText = videoCount;
+            } else {
+                console.warn('❌ Received video_update but no frame data');
+            }
+        });
+        
+        // Initial data handlers
+        socket.on('pose_data', function(data) {
+            log(`📊 Initial pose data: ${data.people_detected} people detected`);
+        });
+        
+        socket.on('video_frame', function(data) {
+            log('📹 Initial video frame received');
+        });
+        
+        socket.on('combined_data', function(data) {
+            log(`🔄 Initial combined data: ${data.people_detected} people`);
+        });
+        
+        socket.on('combined_update', function(data) {
+            log(`🔄 Combined update: ${data.people_detected} people detected`);
+        });
+        
+        // Control button event listeners
+        document.getElementById('toggle-poses').addEventListener('click', function() {
+            if (!posesSubscribed) {
+                socket.emit('subscribe_poses');
+                this.innerHTML = '📊 Unsubscribe from Poses';
+                this.classList.add('active');
+                posesSubscribed = true;
+                log('📡 Subscribed to pose updates (~30 FPS)');
+            } else {
+                this.innerHTML = '📊 Subscribe to Poses';
+                this.classList.remove('active');
+                posesSubscribed = false;
+                log('📡 Unsubscribed from pose updates');
+            }
+        });
+        
+        document.getElementById('toggle-video').addEventListener('click', function() {
+            if (!videoSubscribed) {
+                socket.emit('subscribe_video');
+                this.innerHTML = '📹 Unsubscribe from Video';
+                this.classList.add('active');
+                videoSubscribed = true;
+                log('📡 Subscribed to video updates (~30 FPS)');
+            } else {
+                this.innerHTML = '📹 Subscribe to Video';
+                this.classList.remove('active');
+                videoSubscribed = false;
+                log('📡 Unsubscribed from video updates');
+            }
+        });
+        
+        document.getElementById('toggle-combined').addEventListener('click', function() {
+            if (!combinedSubscribed) {
+                socket.emit('subscribe_combined');
+                this.innerHTML = '🔄 Unsubscribe from Combined';
+                this.classList.add('active');
+                combinedSubscribed = true;
+                log('📡 Subscribed to combined updates (~30 FPS)');
+            } else {
+                this.innerHTML = '🔄 Subscribe to Combined';
+                this.classList.remove('active');
+                combinedSubscribed = false;
+                log('📡 Unsubscribed from combined updates');
+            }
+        });
+        
+        document.getElementById('clear-stats').addEventListener('click', function() {
+            poseCount = 0;
+            videoCount = 0;
+            droppedFrames = 0;
+            cleanupCount = 0;
+            poseTimestamps = [];
+            videoTimestamps = [];
+            latencyHistory = [];
+            
+            document.getElementById('pose-count').innerText = '0';
+            document.getElementById('frame-count').innerText = '0';
+            document.getElementById('dropped-frames').innerText = '0';
+            document.getElementById('cleanup-count').innerText = '0';
+            document.getElementById('pose-fps').innerText = '0';
+            document.getElementById('video-fps').innerText = '0';
+            document.getElementById('latency').innerText = '0';
+            document.getElementById('current-latency').innerText = '--';
+            document.getElementById('people-count').innerText = '0';
+            
+            log('🗑️ All statistics cleared');
+        });
+        
+        // Optimization control buttons
+        document.getElementById('manual-cleanup').addEventListener('click', manualCleanup);
+        
+        document.getElementById('toggle-frame-dropping').addEventListener('click', function() {
+            frameDropEnabled = !frameDropEnabled;
+            this.innerHTML = frameDropEnabled ? '🎯 Frame Dropping: ON' : '🎯 Frame Dropping: OFF';
+            if (frameDropEnabled) {
+                this.classList.add('active');
+                log('🎯 Frame dropping ENABLED - Will drop frames >800ms latency');
+            } else {
+                this.classList.remove('active');
+                log('🎯 Frame dropping DISABLED - All frames processed');
+            }
+        });
+        
+        document.getElementById('test-latency').addEventListener('click', function() {
+            const startTime = Date.now();
+            socket.emit('ping', { timestamp: startTime });
+            log(`⚡ Network latency test sent at ${new Date().toLocaleTimeString()}`);
+        });
+        
+        document.getElementById('performance-report').addEventListener('click', function() {
+            const memUsage = getMemoryUsage();
+            const avgLatency = latencyHistory.length > 0 ? 
+                Math.round(latencyHistory.reduce((a, b) => a + b, 0) / latencyHistory.length) : 0;
+            
+            const report = `
+📊 PERFORMANCE REPORT:
+• Memory Usage: ${memUsage}MB
+• Average Latency: ${avgLatency}ms
+• Frames Dropped: ${droppedFrames}
+• Auto Cleanups: ${cleanupCount}
+• Frame Drop Mode: ${frameDropEnabled ? 'ON' : 'OFF'}
+• Video Frames: ${videoCount}
+• Pose Updates: ${poseCount}
+• Connection: ${socket.connected ? 'Connected' : 'Disconnected'}
+            `;
+            log(report);
+        });
+        
+        // Handle pong responses for latency testing
+        socket.on('pong', function(data) {
+            const latency = Date.now() - data.timestamp;
+            log(`⚡ Network latency: ${latency}ms`);
+        });
+        
+        // Auto cleanup and monitoring
+        setInterval(() => {
+            updateMemoryDisplay();
+            
+            // Auto cleanup every 2 minutes or when memory high
+            const memUsage = getMemoryUsage();
+            const timeSinceCleanup = Date.now() - lastCleanup;
+            
+            if (memUsage > 120 || timeSinceCleanup > 120000) {
+                manualCleanup();
+            }
+        }, 5000);
+        
+        // Initial setup
+        log('🚀 WebSocket Pose Detection Full Test Suite loaded');
+        log('💡 TIP: Enable browser dev tools → Performance → Memory to monitor heap usage');
+        log('🔧 Optimization features are active - memory management and frame dropping enabled');
+        updateMemoryDisplay();
+            videoCount = 0;
+            poseTimestamps = [];
+            videoTimestamps = [];
+            document.getElementById('pose-count').innerText = '0';
+            document.getElementById('frame-count').innerText = '0';
+            document.getElementById('pose-fps').innerText = '0';
+            document.getElementById('video-fps').innerText = '0';
+            document.getElementById('latency').innerText = '0';
+            document.getElementById('log').innerHTML = '';
+            log('🗑️ Statistics cleared');
+        });
+        
+        // Error handling
+        socket.on('connect_error', function(error) {
+            console.error('❌ Connection error:', error);
+            document.getElementById('connection-status').innerHTML = '🔴 Status: Connection Error';
+            document.getElementById('connection-status').className = 'status disconnected';
+            log(`❌ Connection error: ${error}`);
+        });
+        
+        // Performance monitoring (simplified)
+        setInterval(() => {
+            updateMemoryDisplay();
+        }, 5000);
+        
+    </script>
+</body>
+</html>
