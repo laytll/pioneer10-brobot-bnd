@@ -1,0 +1,18 @@
+aetina@aetina:~/voyager-sdk$ sudo journalctl --follow | grep firefly
+Aug 09 13:04:09 aetina sudo[4140]:     root : TTY=pts/3 ; PWD=/home/aetina/voyager-sdk ; USER=root ; COMMAND=/usr/bin/firefly_fan_control ITX-3588J 90
+
+(venv) aetina@aetina:~/voyager-sdk$ sudo /usr/bin/firefly_fan_control ITX-3588J 90
+board ITX-3588J
+sh: 1: cannot create /sys/devices/platform/pwm-fan/hwmon/hwmon7/pwm1: Directory nonexistent
+set_PWM: 229
+ pwm: 90
+set_ITX_3588J_fan_pwm: Can not open /sys/devices/platform/pwm-fan/hwmon/hwmon7/pwm1 file
+27769.000000
+26846.000000
+27769.000000
+27769.000000
+26846.000000
+26846.000000
+27769.000000
+sum = 24.636084
+
