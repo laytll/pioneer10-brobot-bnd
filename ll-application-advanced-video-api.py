@@ -149,11 +149,8 @@ def start_api_server():
 def frame_to_jpeg_base64(frame_result):
     """Convert frame to base64-encoded JPEG"""
     try:
-        # Get the image as numpy array
-        image_array = frame_result.image.asarray()
-        
-        # Convert from RGB to BGR for OpenCV
-        image_bgr = cv2.cvtColor(image_array, cv2.COLOR_RGB2BGR)
+        # Get the image as numpy array, explicit with colour order
+        image_array = frame_result.image.asarray(RGB)
         
         # Encode as JPEG
         ret, buffer = cv2.imencode('.jpg', image_bgr, [cv2.IMWRITE_JPEG_QUALITY, 85])
