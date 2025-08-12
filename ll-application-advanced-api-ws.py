@@ -19,13 +19,12 @@ stream = create_inference_stream(
     ],
 )
 
-# Application puts frame_result here
+# $3 headless_processing_worker() puts frame_result here
 def frame_to_jpeg_base64(frame_result, quality=60):
     """Convert frame result to base64-encoded JPEG string with optimized settings"""
     try:
         # Get the frame as numpy array
-        frame = frame_result.image.asarray('BGR')
-
+        frame = np.flip(frame_result.image.asarray('BGR'), 1)
         
         # Debug: Check frame properties
         if frame is None:
@@ -39,10 +38,6 @@ def frame_to_jpeg_base64(frame_result, quality=60):
         # Resize frame for faster encoding (optional - reduces quality but much faster)
         height, width = frame.shape[:2]
         
-        # mirror the frame to match how arms actually move
-        frame = cv2.flip(frame, 1)  # 1 = horizontal flip, 0 = vertical flip
-        # flip colours
-        # frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         # Encode as JPEG with lower quality for speed
 
         encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), quality]  # quality% (faster)
@@ -429,7 +424,7 @@ def cleanup_disconnected_clients():
     subscribed_video &= connected_clients  
     subscribed_combined &= connected_clients
 
-# #1 application enters here
+# $1 application enters here
 def headless_processing_worker(stream):
     """Optimized processing with buffer management and rate limiting"""
     global current_poses, last_update_time, current_frame, current_frame_jpeg
@@ -459,7 +454,7 @@ def headless_processing_worker(stream):
             last_pose_send = current_time
         
         # Rate-limited video updates (15 FPS)
-        # #2 first entry of frame processing
+        # $2 first entry of frame processing
         if subscribed_video and (current_time - last_video_send) > 0.067:  # 67ms = 15 FPS
             current_frame_jpeg = frame_to_jpeg_base64(frame_result, quality=15)
             
