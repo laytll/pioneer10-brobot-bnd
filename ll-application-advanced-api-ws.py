@@ -19,11 +19,13 @@ stream = create_inference_stream(
     ],
 )
 
+# Application puts frame_result here
 def frame_to_jpeg_base64(frame_result, quality=60):
     """Convert frame result to base64-encoded JPEG string with optimized settings"""
     try:
         # Get the frame as numpy array
-        frame = frame_result.image.asarray()
+        frame = frame_result.image.asarray('BGR')
+
         
         # Debug: Check frame properties
         if frame is None:
@@ -36,17 +38,11 @@ def frame_to_jpeg_base64(frame_result, quality=60):
             
         # Resize frame for faster encoding (optional - reduces quality but much faster)
         height, width = frame.shape[:2]
-        # Skip resizing for better latency - comment out the resize block
-        # if width > 640:  # Resize if larger than 640px wide
-        #     scale = 640.0 / width
-        #     new_width = 640
-        #     new_height = int(height * scale)
-        #     frame = cv2.resize(frame, (new_width, new_height), interpolation=cv2.INTER_LINEAR)
         
         # mirror the frame to match how arms actually move
         frame = cv2.flip(frame, 1)  # 1 = horizontal flip, 0 = vertical flip
         # flip colours
-        frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        # frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         # Encode as JPEG with lower quality for speed
 
         encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), quality]  # quality% (faster)
@@ -401,26 +397,28 @@ def extract_keypoint_data(frame_result):
     
     return poses
 
-def pose_processing_worker(window, stream):
-    """Worker function to process poses and update global data with GUI display"""
-    global current_poses, last_update_time, current_frame, current_frame_jpeg
+# THIS CAN BE USED TO TEST ON SCREEN STREAM
+
+# def pose_processing_worker(window, stream):
+#     """Worker function to process poses and update global data with GUI display"""
+#     global current_poses, last_update_time, current_frame, current_frame_jpeg
     
-    window.options(0, title="Pose Detection API - Video Feed")
+#     window.options(0, title="Pose Detection API - Video Feed")
     
-    for frame_result in stream:
-        # Show the video frame with pose annotations
-        window.show(frame_result.image, frame_result.meta, frame_result.stream_id)
+#     for frame_result in stream:
+#         # Show the video frame with pose annotations
+#         window.show(frame_result.image, frame_result.meta, frame_result.stream_id)
         
-        # Convert frame to JPEG for API
-        current_frame = frame_result.image.asarray()
-        current_frame_jpeg = frame_to_jpeg_base64(frame_result)
+#         # Convert frame to JPEG for API
+#         current_frame = frame_result.image.asarray(RGB)
+#         current_frame_jpeg = frame_to_jpeg_base64(current_frame)
         
-        # Extract keypoints from the current frame
-        poses = extract_keypoint_data(frame_result)
+#         # Extract keypoints from the current frame
+#         poses = extract_keypoint_data(frame_result)
         
-        # Update global data
-        current_poses = poses
-        last_update_time = time.time()
+#         # Update global data
+#         current_poses = poses
+#         last_update_time = time.time()
 
 def cleanup_disconnected_clients():
     """Clean up disconnected clients from subscriber sets"""
@@ -431,6 +429,7 @@ def cleanup_disconnected_clients():
     subscribed_video &= connected_clients  
     subscribed_combined &= connected_clients
 
+# #1 application enters here
 def headless_processing_worker(stream):
     """Optimized processing with buffer management and rate limiting"""
     global current_poses, last_update_time, current_frame, current_frame_jpeg
@@ -460,6 +459,7 @@ def headless_processing_worker(stream):
             last_pose_send = current_time
         
         # Rate-limited video updates (15 FPS)
+        # #2 first entry of frame processing
         if subscribed_video and (current_time - last_video_send) > 0.067:  # 67ms = 15 FPS
             current_frame_jpeg = frame_to_jpeg_base64(frame_result, quality=15)
             
