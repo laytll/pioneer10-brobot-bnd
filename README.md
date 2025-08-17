@@ -1,3 +1,9 @@
+## ToDo
+- script for detection of metis and axrefresh on start
+- ~~ move cv2 functions to voyager~~
+- test performance using raw numpy array not compressed jpg
+- when refreshing frontend it causes errors in logs
+
 ## Troubleshooting
 ### Venv
 Seems better to activate the venv from ~/voyager-sdk/
