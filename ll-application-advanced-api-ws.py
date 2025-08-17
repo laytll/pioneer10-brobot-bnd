@@ -159,37 +159,8 @@ def get_video_frame():
         'format': 'jpeg_base64'
     })
 
-@app.route('/api/video/stream')
-def video_stream():
-    """MJPEG video stream endpoint"""
-    def generate_frames():
-        while True:
-            if current_frame_jpeg is not None:
-                # Create MJPEG frame
-                frame_data = base64.b64decode(current_frame_jpeg)
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame_data + b'\r\n')
-            else:
-                # Send empty frame if no data available
-                yield (b'--frame\r\n'
-                       b'Content-Type: text/plain\r\n\r\n' + b'No frame available' + b'\r\n')
-            
-            time.sleep(0.033)  # ~30 FPS
-    
-    from flask import Response
-    return Response(generate_frames(),
-                   mimetype='multipart/x-mixed-replace; boundary=frame')
-
-@app.route('/api/video/combined', methods=['GET'])
-def get_combined_data():
-    """Get both keypoints and video frame in one request"""
-    return jsonify({
-        'timestamp': last_update_time,
-        'people_detected': len(current_poses),
-        'poses': current_poses,
-        'frame': current_frame_jpeg,
-        'frame_format': 'jpeg_base64'
-    })
+# NOTE: HTTP video endpoints removed; video is provided via WebSocket only
+# - WebSocket events: 'video_update' and 'combined_update'
 
 # WebSocket event handlers
 @socketio.on('connect')
