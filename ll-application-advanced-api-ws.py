@@ -145,20 +145,6 @@ def get_status():
         }
     })
 
-@app.route('/api/video/frame', methods=['GET'])
-def get_video_frame():
-    """Get current video frame as base64-encoded JPEG"""
-    global current_frame_jpeg
-    
-    if current_frame_jpeg is None:
-        return jsonify({'error': 'No frame available'}), 404
-    
-    return jsonify({
-        'timestamp': last_update_time,
-        'frame': current_frame_jpeg,
-        'format': 'jpeg_base64'
-    })
-
 # NOTE: HTTP video endpoints removed; video is provided via WebSocket only
 # - WebSocket events: 'video_update' and 'combined_update'
 
