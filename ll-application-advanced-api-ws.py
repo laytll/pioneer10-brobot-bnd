@@ -259,33 +259,31 @@ def headless_processing_worker(stream):
             })
             last_pose_send = current_time
 
-        # Rate-limited video updates (15 FPS)
-        # $2 first entry of frame processing
-        if subscribed_video and (current_time - last_video_send) > 0.067:  # 67ms = 15 FPS
+        # Rate-limited video/combined updates (15 FPS each), encode once per tick
+        need_video = subscribed_video and (current_time - last_video_send) > 0.067
+        need_combined = subscribed_combined and (current_time - last_combined_send) > 0.067
+
+        if need_video or need_combined:
+            # Encode one fresh JPEG for this frame
             current_frame_jpeg = frame_to_jpeg_base64(frame_result, quality=15)
 
-            if current_frame_jpeg and len(subscribed_video) > 0:
-                socketio.emit('video_update', {
-                    'timestamp': last_update_time,
-                    'frame': current_frame_jpeg,
-                    'format': 'jpeg_base64'
-                })
-            last_video_send = current_time
+            if current_frame_jpeg:
+                if need_video and len(subscribed_video) > 0:
+                    socketio.emit('video_update', {
+                        'timestamp': last_update_time,
+                        'frame': current_frame_jpeg,
+                        'format': 'jpeg_base64'
+                    })
+                    last_video_send = current_time
 
-        # Rate-limited combined updates (15 FPS)
-        if subscribed_combined and (current_time - last_combined_send) > 0.067:  # 67ms = 15 FPS
-            # Encode frame if not already done for video
-            if not current_frame_jpeg:
-                current_frame_jpeg = frame_to_jpeg_base64(frame_result, quality=15)
-
-            if current_frame_jpeg and len(subscribed_combined) > 0:
-                socketio.emit('combined_update', {
-                    'timestamp': last_update_time,
-                    'meta': current_meta,
-                    'frame': current_frame_jpeg,
-                    'format': 'jpeg_base64'
-                })
-            last_combined_send = current_time
+                if need_combined and len(subscribed_combined) > 0:
+                    socketio.emit('combined_update', {
+                        'timestamp': last_update_time,
+                        'meta': current_meta,
+                        'frame': current_frame_jpeg,
+                        'format': 'jpeg_base64'
+                    })
+                    last_combined_send = current_time
 
         # Debug and cleanup every 2 seconds
         if frame_count % 60 == 0:  # 60 frames at ~30fps = 2 seconds
