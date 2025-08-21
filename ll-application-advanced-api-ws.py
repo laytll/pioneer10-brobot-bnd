@@ -3,9 +3,7 @@ from axelera.app import config, display
 from axelera.app.stream import create_inference_stream
 import numpy as np
 import cv2
-from io import BytesIO
 import base64
-from PIL import Image
 from flask import Flask, jsonify, request
 from flask_socketio import SocketIO, emit
 from flask_cors import CORS
@@ -54,29 +52,8 @@ def frame_to_jpeg_base64(frame_result, quality=60):
         print(f"❌ Exception in frame_to_jpeg_base64: {e}")
         return None
 
-# COCO keypoint names for reference
-COCO_KEYPOINTS = [
-    'nose',           # 0
-    'left_eye',       # 1
-    'right_eye',      # 2
-    'left_ear',       # 3
-    'right_ear',      # 4
-    'left_shoulder',  # 5
-    'right_shoulder', # 6
-    'left_elbow',     # 7
-    'right_elbow',    # 8
-    'left_wrist',     # 9
-    'right_wrist',    # 10
-    'left_hip',       # 11
-    'right_hip',      # 12
-    'left_knee',      # 13
-    'right_knee',     # 14
-    'left_ankle',     # 15
-    'right_ankle'     # 16
-]
-
 # Global variables for API
-current_poses = []
+current_meta = {}
 last_update_time = 0
 current_frame = None
 current_frame_jpeg = None
@@ -92,49 +69,23 @@ subscribed_poses = set()
 subscribed_video = set() 
 subscribed_combined = set()
 
-@app.route('/api/keypoints', methods=['GET'])
-def get_keypoints():
-    """Get current pose keypoints"""
+# Toggle for chatty subscription logs
+LOG_SUBSCRIPTIONS = False
+
+@app.route('/api/meta', methods=['GET'])
+def get_meta():
+    """Get current raw meta (JSON-safe) without server-side reformatting"""
     return jsonify({
         'timestamp': last_update_time,
-        'people_detected': len(current_poses),
-        'poses': current_poses
+        'meta': current_meta
     })
-
-@app.route('/api/keypoints/simple', methods=['GET'])
-def get_keypoints_simple():
-    """Get simplified keypoint data - just coordinates"""
-    simple_poses = []
-    for pose in current_poses:
-        simple_pose = {
-            'person_id': pose['person_id'],
-            'confidence': pose.get('confidence', 0),
-            'keypoints': {name: {'x': kp['x'], 'y': kp['y']} 
-                         for name, kp in pose['keypoints'].items() if kp['visible']}
-        }
-        simple_poses.append(simple_pose)
-    
-    return jsonify({
-        'timestamp': last_update_time,
-        'people_detected': len(simple_poses),
-        'poses': simple_poses
-    })
-
-@app.route('/api/keypoints/person/<int:person_id>', methods=['GET'])
-def get_person_keypoints(person_id):
-    """Get keypoints for a specific person"""
-    for pose in current_poses:
-        if pose['person_id'] == person_id:
-            return jsonify(pose)
-    
-    return jsonify({'error': f'Person {person_id} not found'}), 404
 
 @app.route('/api/status', methods=['GET'])
 def get_status():
     """Get API status"""
     return jsonify({
         'status': 'running',
-        'people_detected': len(current_poses),
+    # no server-side counting; client can compute what it needs
         'last_update': last_update_time,
         'model': 'yolov8spose-yolov8n',
         'websocket_clients': {
@@ -169,24 +120,25 @@ def handle_disconnect():
 def handle_subscribe_poses():
     """Handle pose data subscription"""
     subscribed_poses.add(request.sid)
-    print(f"Client {request.sid} subscribed to pose updates")
+    if LOG_SUBSCRIPTIONS:
+        print(f"Client {request.sid} subscribed to pose updates")
     
-    # Send current pose data immediately
-    emit('pose_data', {
+    # Send current meta immediately using the same event schema as updates
+    emit('pose_update', {
         'timestamp': last_update_time,
-        'people_detected': len(current_poses),
-        'poses': current_poses
+        'meta': current_meta
     })
 
 @socketio.on('subscribe_video')
 def handle_subscribe_video():
     """Handle video frame subscription"""
     subscribed_video.add(request.sid)
-    print(f"Client {request.sid} subscribed to video updates")
+    if LOG_SUBSCRIPTIONS:
+        print(f"Client {request.sid} subscribed to video updates")
     
-    # Send current frame immediately
+    # Send current frame immediately with the same event name as updates
     if current_frame_jpeg:
-        emit('video_frame', {
+        emit('video_update', {
             'timestamp': last_update_time,
             'frame': current_frame_jpeg,
             'format': 'jpeg_base64'
@@ -196,15 +148,15 @@ def handle_subscribe_video():
 def handle_subscribe_combined():
     """Handle combined data subscription"""
     subscribed_combined.add(request.sid)
-    print(f"Client {request.sid} subscribed to combined updates")
+    if LOG_SUBSCRIPTIONS:
+        print(f"Client {request.sid} subscribed to combined updates")
     
-    # Send current combined data immediately
-    emit('combined_data', {
+    # Send current combined data immediately using update schema
+    emit('combined_update', {
         'timestamp': last_update_time,
-        'people_detected': len(current_poses),
-        'poses': current_poses,
+        'meta': current_meta,
         'frame': current_frame_jpeg,
-        'frame_format': 'jpeg_base64'
+        'format': 'jpeg_base64'
     })
 
 
@@ -215,139 +167,38 @@ def start_api_server():
 
 
 
-def extract_keypoint_data(frame_result):
-    poses = []
-
-    # Access the metadata from frame_result
-    if hasattr(frame_result, 'meta') and frame_result.meta:
-        for task_name, task_meta in frame_result.meta.items():
-            # Check for keypoints in the metadata
-            if hasattr(task_meta, 'keypoints') and task_meta.keypoints is not None:
-                keypoints = task_meta.keypoints
-                
-                # Also get bounding boxes and scores if available
-                boxes = getattr(task_meta, 'boxes', None)
-                scores = getattr(task_meta, 'scores', None)
-                
-                # Process each detected person
-                for i, person_keypoints in enumerate(keypoints):
-                    person_data = {
-                        'person_id': i,
-                        'keypoints': {}
-                    }
-                    
-                    # Add bounding box and score if available - CONVERT TO NATIVE PYTHON TYPES
-                    if boxes is not None and i < len(boxes):
-                        # Convert numpy array to Python list
-                        bbox = boxes[i]
-                        if hasattr(bbox, 'tolist'):
-                            person_data['bbox'] = bbox.tolist()
-                        else:
-                            person_data['bbox'] = [float(x) for x in bbox]
-                    
-                    if scores is not None and i < len(scores):
-                        # Convert numpy scalar to Python float
-                        score = scores[i]
-                        person_data['confidence'] = float(score)
-                    
-                    # Handle different keypoint formats
-                    if len(person_keypoints) == 17:
-                        # Format: 17 keypoints with [x, y, confidence] arrays
-                        for j, keypoint_name in enumerate(COCO_KEYPOINTS):
-                            if j < len(person_keypoints):
-                                try:
-                                    raw_value = person_keypoints[j]
-                                    arr = np.asarray(raw_value)
-                                    
-                                    if arr.size == 3:
-                                        # Standard format: [x, y, confidence]
-                                        person_data['keypoints'][keypoint_name] = {
-                                            'x': float(arr[0]),
-                                            'y': float(arr[1]),
-                                            'confidence': float(arr[2]),
-                                            'visible': float(arr[2]) > 0.3
-                                        }
-                                    else:
-                                        # Fallback for unexpected formats
-                                        person_data['keypoints'][keypoint_name] = {
-                                            'x': 0.0,
-                                            'y': 0.0,
-                                            'confidence': 0.0,
-                                            'visible': False
-                                        }
-                                        
-                                except Exception as e:
-                                    # Silent error handling - set default values
-                                    person_data['keypoints'][keypoint_name] = {
-                                        'x': 0.0, 'y': 0.0, 'confidence': 0.0, 'visible': False
-                                    }
-                    
-                    elif len(person_keypoints) == 34:
-                        # Format: 17 keypoints * 2 values each (x, y only)
-                        for j, keypoint_name in enumerate(COCO_KEYPOINTS):
-                            try:
-                                # Handle numpy arrays safely
-                                raw_x = person_keypoints[j * 2]
-                                raw_y = person_keypoints[j * 2 + 1]
-                                
-                                x = float(np.asarray(raw_x).item())
-                                y = float(np.asarray(raw_y).item())
-                                
-                                person_data['keypoints'][keypoint_name] = {
-                                    'x': x,
-                                    'y': y,
-                                    'confidence': 1.0,  # Assume visible if coordinates provided
-                                    'visible': x > 0 or y > 0  # Visible if not (0,0)
-                                }
-                            except Exception as e:
-                                person_data['keypoints'][keypoint_name] = {
-                                    'x': 0.0, 'y': 0.0, 'confidence': 0.0, 'visible': False
-                                }
-                    
-                    elif len(person_keypoints) >= 51:
-                        # Format: 17 keypoints * 3 values each (x, y, confidence)
-                        for j, keypoint_name in enumerate(COCO_KEYPOINTS):
-                            try:
-                                # Handle numpy arrays safely
-                                raw_x = person_keypoints[j * 3]
-                                raw_y = person_keypoints[j * 3 + 1]
-                                raw_conf = person_keypoints[j * 3 + 2]
-                                
-                                x = float(np.asarray(raw_x).item())
-                                y = float(np.asarray(raw_y).item())
-                                conf = float(np.asarray(raw_conf).item())
-                                
-                                person_data['keypoints'][keypoint_name] = {
-                                    'x': x,
-                                    'y': y,
-                                    'confidence': conf,
-                                    'visible': conf > 0.3
-                                }
-                            except Exception as e:
-                                person_data['keypoints'][keypoint_name] = {
-                                    'x': 0.0, 'y': 0.0, 'confidence': 0.0, 'visible': False
-                                }
-                    
+def meta_to_json_safe(meta):
+    """Convert SDK meta to a JSON-safe structure without reformatting.
+    Keeps original task keys and attribute names, only converting arrays to lists.
+    """
+    out = {}
+    try:
+        if not meta:
+            return out
+        items = getattr(meta, 'items', lambda: [])()
+        for task_name, task_meta in items:
+            entry = {}
+            for attr in ('keypoints', 'boxes', 'scores'):
+                try:
+                    val = getattr(task_meta, attr)
+                except Exception:
+                    val = None
+                if val is None:
+                    continue
+                try:
+                    if hasattr(val, 'tolist'):
+                        entry[attr] = val.tolist()
                     else:
-                        # Unknown keypoint format - try to extract what we can
-                        for j, keypoint_name in enumerate(COCO_KEYPOINTS[:min(len(person_keypoints), 17)]):
-                            try:
-                                raw_value = person_keypoints[j]
-                                value = float(np.asarray(raw_value).item())
-                                person_data['keypoints'][keypoint_name] = {
-                                    'x': 0.0,
-                                    'y': 0.0,
-                                    'confidence': value,
-                                    'visible': value > 0.1
-                                }
-                            except Exception as e:
-                                person_data['keypoints'][keypoint_name] = {
-                                    'x': 0.0, 'y': 0.0, 'confidence': 0.0, 'visible': False
-                                }
-                    
-                    poses.append(person_data)
-    
-    return poses
+                        entry[attr] = list(val)
+                except Exception:
+                    # Fallback to repr if non-iterable
+                    entry[attr] = repr(val)
+            if entry:
+                out[task_name] = entry
+    except Exception as e:
+        # Keep server resilient; client can handle partial data
+        out['error'] = f"meta_to_json_safe failed: {e}"
+    return out
 
 # THIS CAN BE USED TO TEST ON SCREEN STREAM
 
@@ -384,7 +235,7 @@ def cleanup_disconnected_clients():
 # $1 application enters here
 def headless_processing_worker(stream):
     """Optimized processing with buffer management and rate limiting"""
-    global current_poses, last_update_time, current_frame, current_frame_jpeg
+    global current_meta, last_update_time, current_frame, current_frame_jpeg
     
     print("Starting OPTIMIZED WebSocket processing with buffer management...")
     frame_count = 0
@@ -395,26 +246,24 @@ def headless_processing_worker(stream):
     for frame_result in stream:
         frame_count += 1
         current_time = time.time()
-        
-        # Extract keypoints
-        poses = extract_keypoint_data(frame_result)
-        current_poses = poses
+
+        # Capture raw meta in JSON-safe form (no server-side reformatting)
+        current_meta = meta_to_json_safe(getattr(frame_result, 'meta', None))
         last_update_time = current_time
-        
+
         # Rate-limited pose updates (20 FPS)
         if subscribed_poses and (current_time - last_pose_send) > 0.05:  # 50ms = 20 FPS
             socketio.emit('pose_update', {
                 'timestamp': last_update_time,
-                'people_detected': len(current_poses),
-                'poses': current_poses
+                'meta': current_meta,
             })
             last_pose_send = current_time
-        
+
         # Rate-limited video updates (15 FPS)
         # $2 first entry of frame processing
         if subscribed_video and (current_time - last_video_send) > 0.067:  # 67ms = 15 FPS
             current_frame_jpeg = frame_to_jpeg_base64(frame_result, quality=15)
-            
+
             if current_frame_jpeg and len(subscribed_video) > 0:
                 socketio.emit('video_update', {
                     'timestamp': last_update_time,
@@ -422,30 +271,32 @@ def headless_processing_worker(stream):
                     'format': 'jpeg_base64'
                 })
             last_video_send = current_time
-        
-        # Rate-limited combined updates (15 FPS) 
+
+        # Rate-limited combined updates (15 FPS)
         if subscribed_combined and (current_time - last_combined_send) > 0.067:  # 67ms = 15 FPS
             # Encode frame if not already done for video
             if not current_frame_jpeg:
                 current_frame_jpeg = frame_to_jpeg_base64(frame_result, quality=15)
-            
+
             if current_frame_jpeg and len(subscribed_combined) > 0:
                 socketio.emit('combined_update', {
                     'timestamp': last_update_time,
-                    'people_detected': len(current_poses),
-                    'poses': current_poses,
+                    'meta': current_meta,
                     'frame': current_frame_jpeg,
                     'format': 'jpeg_base64'
                 })
             last_combined_send = current_time
-        
+
         # Debug and cleanup every 2 seconds
         if frame_count % 60 == 0:  # 60 frames at ~30fps = 2 seconds
             active_clients = len(connected_clients)
             jpeg_size = len(current_frame_jpeg) if current_frame_jpeg else 0
-            print(f"📊 Frame {frame_count}: {len(current_poses)} people, {active_clients} clients, "
-                  f"pose_subs={len(subscribed_poses)}, video_subs={len(subscribed_video)}, combined_subs={len(subscribed_combined)}, JPEG={jpeg_size//1024}KB")
-            
+            tasks = list(current_meta.keys()) if isinstance(current_meta, dict) else []
+            print(
+                f"📊 Frame {frame_count}: tasks={tasks} clients={active_clients}, "
+                f"pose_subs={len(subscribed_poses)}, video_subs={len(subscribed_video)}, combined_subs={len(subscribed_combined)}, JPEG={jpeg_size//1024}KB"
+            )
+
             # Clean up disconnected clients every 2 seconds
             cleanup_disconnected_clients()
 
@@ -459,16 +310,14 @@ def main():
     print("API server started on http://0.0.0.0:5000")
     
     # Display available endpoints
-    print("\nWebSocket-Only API - HTTP endpoints removed for performance")
-    print("HTTP endpoints (basic only):")
-    print("  GET /api/keypoints         - All keypoints data")
-    print("  GET /api/keypoints/simple  - Simplified keypoints (just x,y coordinates)")
-    print("  GET /api/keypoints/person/<id> - Keypoints for specific person")
+    print("\nWebSocket-Only API - HTTP endpoints trimmed for simplicity")
+    print("HTTP endpoints:")
     print("  GET /api/status            - API status")
+    print("  GET /api/meta              - Current raw meta (JSON-safe)")
     
     print("\nWebSocket Events (Real-time, low-latency):")
     print("  connect                    - Connect to WebSocket")
-    print("  subscribe_poses            - Get real-time pose data (~30 FPS)")
+    print("  subscribe_poses            - Get raw meta (~20 FPS)")
     print("  subscribe_video            - Get real-time video frames (~30 FPS)")
     print("  subscribe_combined         - Get both poses and video (~30 FPS)")
     print("  pose_update                - Real-time pose updates (broadcasted)")
