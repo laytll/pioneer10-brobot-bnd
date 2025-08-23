@@ -148,8 +148,7 @@ def handle_subscribe_video():
 def handle_subscribe_combined():
     """Handle combined data subscription"""
     subscribed_combined.add(request.sid)
-    if LOG_SUBSCRIPTIONS:
-        print(f"Client {request.sid} subscribed to combined updates")
+    print(f"Client {request.sid} subscribed to combined updates")
     
     # Send current combined data immediately using update schema
     emit('combined_update', {
@@ -158,6 +157,12 @@ def handle_subscribe_combined():
         'frame': current_frame_jpeg,
         'format': 'jpeg_base64'
     })
+
+@socketio.on('unsubscribe_combined')
+def handle_unsubscribe_combined():
+    """handle unsubscribe combined request"""
+    subscribed_combined.discard(request.sid)
+    print(f'client {request.sid} unsubscribed to combined updates')
 
 
 def start_api_server():
