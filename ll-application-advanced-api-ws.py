@@ -38,6 +38,7 @@ def frame_to_jpeg_base64(frame_result, quality=60):
     """Convert frame result to base64-encoded JPEG string with optimized settings"""
     try:
         # Get the frame as numpy array, put to selfie mode
+        # Couldn't seem to get the pipeline config for color format working
         frame = np.flip(frame_result.image.asarray('BGR'), 1)
         
         # Encode as JPEG with lower quality for speed
