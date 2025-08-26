@@ -11,7 +11,8 @@ import threading
 import time
 
 stream = create_inference_stream(
-        network="yolov8spose-yolov8n",
+        network="yolov8lpose-custom", 
+        # network="yolov8spose-yolov8n",
     sources=[
         "usb:20",
     ],
@@ -111,38 +112,38 @@ def handle_connect():
 def handle_disconnect():
     """Handle client disconnection"""
     connected_clients.discard(request.sid)
-    subscribed_poses.discard(request.sid)
-    subscribed_video.discard(request.sid)
+    # subscribed_poses.discard(request.sid)
+    # subscribed_video.discard(request.sid)
     subscribed_combined.discard(request.sid)
     print(f"Client {request.sid} disconnected. Total clients: {len(connected_clients)}")
 
 @socketio.on('subscribe_poses')
 def handle_subscribe_poses():
     """Handle pose data subscription"""
-    subscribed_poses.add(request.sid)
+    # subscribed_poses.add(request.sid)
     if LOG_SUBSCRIPTIONS:
-        print(f"Client {request.sid} subscribed to pose updates")
+        print(f"Client {request.sid} subscribed to pose updates but it is redundant")
     
     # Send current meta immediately using the same event schema as updates
-    emit('pose_update', {
-        'timestamp': last_update_time,
-        'meta': current_meta
-    })
+    # emit('pose_update', {
+    #     'timestamp': last_update_time,
+    #     'meta': current_meta
+    # })
 
 @socketio.on('subscribe_video')
 def handle_subscribe_video():
     """Handle video frame subscription"""
-    subscribed_video.add(request.sid)
+    # subscribed_video.add(request.sid)
     if LOG_SUBSCRIPTIONS:
-        print(f"Client {request.sid} subscribed to video updates")
+        print(f"Client {request.sid} subscribed to video updates but it is redundant")
     
     # Send current frame immediately with the same event name as updates
-    if current_frame_jpeg:
-        emit('video_update', {
-            'timestamp': last_update_time,
-            'frame': current_frame_jpeg,
-            'format': 'jpeg_base64'
-        })
+    # if current_frame_jpeg:
+    #     emit('subscribe_video is redundant', {
+    #         'timestamp': last_update_time,
+    #         'frame': current_frame_jpeg,
+    #         'format': 'jpeg_base64'
+    #     })
 
 @socketio.on('subscribe_combined')
 def handle_subscribe_combined():
@@ -207,29 +208,30 @@ def meta_to_json_safe(meta):
 
 # THIS CAN BE USED TO TEST ON SCREEN STREAM
 
-# def pose_processing_worker(window, stream):
-#     """Worker function to process poses and update global data with GUI display"""
-#     global current_poses, last_update_time, current_frame, current_frame_jpeg
+def pose_processing_worker(window, stream):
+    """Worker function to process poses and update global data with GUI display"""
+    global current_poses, last_update_time, current_frame, current_frame_jpeg
     
-#     window.options(0, title="Pose Detection API - Video Feed")
+    window.options(0, title="Pose Detection API - Video Feed")
     
-#     for frame_result in stream:
-#         # Show the video frame with pose annotations
-#         window.show(frame_result.image, frame_result.meta, frame_result.stream_id)
+    for frame_result in stream:
+        # Show the video frame with pose annotations
+        window.show(frame_result.image, frame_result.meta, frame_result.stream_id)
         
-#         # Convert frame to JPEG for API
-#         current_frame = frame_result.image.asarray(RGB)
-#         current_frame_jpeg = frame_to_jpeg_base64(current_frame)
+        # Convert frame to JPEG for API
+        # current_frame = frame_result.image.asarray('RGB')
+        # current_frame_jpeg = frame_to_jpeg_base64(current_frame)
         
-#         # Extract keypoints from the current frame
-#         poses = extract_keypoint_data(frame_result)
+        # Extract keypoints from the current frame
+        # poses = extract_keypoint_data(frame_result)
         
-#         # Update global data
-#         current_poses = poses
-#         last_update_time = time.time()
+        # Update global data
+        # current_poses = poses
+        # last_update_time = time.time()
 
 def cleanup_disconnected_clients():
-    """Clean up disconnected clients from subscriber sets"""
+    """Clean up disconnected clients from subscriber sets
+    was added in effort to preseve system resources"""
     global subscribed_poses, subscribed_video, subscribed_combined, connected_clients
     
     # Remove any clients that are no longer connected
@@ -242,7 +244,7 @@ def headless_processing_worker(stream):
     """Optimized processing with buffer management and rate limiting"""
     global current_meta, last_update_time, current_frame, current_frame_jpeg
     
-    print("Starting OPTIMIZED WebSocket processing with buffer management...")
+    print("Starting WebSocket processing with buffer management...")
     frame_count = 0
     last_video_send = 0
     last_pose_send = 0
@@ -257,29 +259,30 @@ def headless_processing_worker(stream):
         last_update_time = current_time
 
         # Rate-limited pose updates (20 FPS)
-        if subscribed_poses and (current_time - last_pose_send) > 0.05:  # 50ms = 20 FPS
-            socketio.emit('pose_update', {
-                'timestamp': last_update_time,
-                'meta': current_meta,
-            })
-            last_pose_send = current_time
+        # if subscribed_poses and (current_time - last_pose_send) > 0.05:  # 50ms = 20 FPS
+        #     socketio.emit('pose_update', {
+        #         'timestamp': last_update_time,
+        #         'meta': current_meta,
+        #     })
+        #     last_pose_send = current_time
 
         # Rate-limited video/combined updates (15 FPS each), encode once per tick
-        need_video = subscribed_video and (current_time - last_video_send) > 0.067
+        # need_video = subscribed_video and (current_time - last_video_send) > 0.067
         need_combined = subscribed_combined and (current_time - last_combined_send) > 0.067
 
-        if need_video or need_combined:
+        # if need_video or 
+        if need_combined:
             # Encode one fresh JPEG for this frame
             current_frame_jpeg = frame_to_jpeg_base64(frame_result, quality=15)
 
             if current_frame_jpeg:
-                if need_video and len(subscribed_video) > 0:
-                    socketio.emit('video_update', {
-                        'timestamp': last_update_time,
-                        'frame': current_frame_jpeg,
-                        'format': 'jpeg_base64'
-                    })
-                    last_video_send = current_time
+                # if need_video and len(subscribed_video) > 0:
+                #     socketio.emit('video_update', {
+                #         'timestamp': last_update_time,
+                #         'frame': current_frame_jpeg,
+                #         'format': 'jpeg_base64'
+                #     })
+                #     last_video_send = current_time
 
                 if need_combined and len(subscribed_combined) > 0:
                     socketio.emit('combined_update', {
@@ -320,29 +323,29 @@ def main():
     
     print("\nWebSocket Events (Real-time, low-latency):")
     print("  connect                    - Connect to WebSocket")
-    print("  subscribe_poses            - Get raw meta (~20 FPS)")
-    print("  subscribe_video            - Get real-time video frames (~15 FPS)")
+    # print("  subscribe_poses            - Get raw meta (~20 FPS)")
+    # print("  subscribe_video            - Get real-time video frames (~15 FPS)")
     print("  subscribe_combined         - Get both poses and video (~15 FPS)")
-    print("  pose_update                - Real-time pose updates (broadcasted)")
-    print("  video_update               - Real-time video updates (broadcasted)")
-    print("  combined_update            - Real-time combined updates (broadcasted)")
+    # print("  pose_update                - Real-time pose updates (broadcasted)")
+    # print("  video_update               - Real-time video updates (broadcasted)")
+    # print("  combined_update            - Real-time combined updates (broadcasted)")
     
-    print("\n🎯 Use the WebSocket HTML test file for best performance!")
+    # print("\n🎯 Use the WebSocket HTML test file for best performance!")
     
     print("\nStarting video display window...")
     print("Close the window or press Ctrl+C to stop")
     
     try:
-        # # Start the GUI application with video display
-        # with display.App(visible=True) as app:
-        #     # Create a window for video display
-        #     wnd = app.create_window("Pose Detection API - Debug View", (1280, 720))
+        # Start the GUI application with video display
+        with display.App(visible=True) as app:
+            # Create a window for video display
+            wnd = app.create_window("Pose Detection API - Debug View", (1280, 720))
             
-        #     # Start pose processing thread that also handles GUI display
-        #     app.start_thread(pose_processing_worker, (wnd, stream), name='PoseProcessingThread')
+            # Start pose processing thread that also handles GUI display
+            app.start_thread(pose_processing_worker, (wnd, stream), name='PoseProcessingThread')
             
-        #     # Run the GUI (this blocks until window is closed)
-        #     app.run()
+            # Run the GUI (this blocks until window is closed)
+            app.run()
 
             
         headless_processing_worker(stream)
