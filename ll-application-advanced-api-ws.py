@@ -167,6 +167,7 @@ def pose_processing_worker(window, stream):
         window.show(frame_result.image, frame_result.meta, frame_result.stream_id)
         last_update_time = time.time()
 
+# the main disconnect does this job, it's legacy from http mode but but can't hurt to keep to cover edge cases
 def cleanup_disconnected_clients():
     """Clean up disconnected clients from subscriber sets"""
     global subscribed_combined, connected_clients
