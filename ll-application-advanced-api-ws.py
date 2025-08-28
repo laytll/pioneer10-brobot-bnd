@@ -72,11 +72,9 @@ def get_status():
     return jsonify({
         'status': 'running',
         'last_update': last_update_time,
-        'model': 'yolov8spose-yolov8n',
+        'model': 'yolov8lpose',
         'websocket_clients': {
             'total': len(connected_clients),
-            # 'pose_subscribers': len(subscribed_poses),
-            # 'video_subscribers': len(subscribed_video),
             'combined_subscribers': len(subscribed_combined)
         }
     })
