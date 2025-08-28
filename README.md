@@ -3,22 +3,48 @@
 - ~~ move cv2 functions to voyager~~
 - ~~test performance using raw numpy array not compressed jpg~~
 - when refreshing frontend it causes errors in logs
+- reorg folders so the .yaml is visible
 
 # Running the Brobot project
-This project is current suitable for 1-1 only - multiple clients are not handled well becuase there is no specific acknowedgement of recipt, the server just pumps frames out at the rate limit
+This project is current tested for 1-1 only - multiple clients are not optimised well becuase there is no specific acknowedgement of recipt, and encoding happens for every client.
+
+## Pre-requisites
+1. Install the Voyager-SDK from the [Axelera Docs](https://github.com/axelera-ai-hub/voyager-sdk/blob/release/v1.4/docs/tutorials/install.md)
+
+2. place this file from the **models** folder into **voyager-sdk/customers** or any other valid location in the enviroment. Alternatively you can put somewhere else and provide the absolute path in the application file.
+
+3. USB Camera is plugged in and visible on video:20 
+
+You can check with
+`v412-ctl --list-devices`
+
+it should return this:
+```
+HD Pro Webcam C920 (usb-xhci-hcd.6.auto-1):
+    /dev/video20   
+    /dev/video21
+    /dev/media2
+```
+
+4. Know the IP Address so you can point your frontend to this app
+`ip a | grep eth0 | grep inet`
 
 ## Backend
-The filestructure would be as follows:
+The filestructure was tested as follows. The Voyager SDK can be installed elsewhere but you need to adjust the commands to suit:
 >home/voyager-sdk
->	/pioneer10-brobot-bnd
+>home/pioneer10-brobot-bnd
 
 Get the enviroment setup (axrefresh should be optional, but was always neccessary on my system)
 `cd /home/aetina/voyager-sdk && source venv/bin/activate && axdevice --refresh`
 
-Run the app
+Run the app, best to do it from the voyager-sdk folder
 `../pioneer10-brobot-bnd/ll-application-advanced-api-ws.py`
 
-Success would look like the flask server running
+The first build of the large model used took 1 hour on the Aetina evaluation kit.
+
+Success would look like the flask server running.
+
+You can open the simple websocket test from the **tests** folder, this should work fine on Google Chrome.
 
 ## Frontend
 ### Websocket
@@ -32,53 +58,3 @@ HTTP is present for simple debugging of the server
 
 - GET /api/status — API status and subscriber counts
 - GET /api/meta — Latest raw meta (JSON-safe)
-
-# Working Notes
-## The basics
-summary of this thread
-https://community.axelera.ai/project-challenge-recognize-react-27/see-and-hear-pioneer10-project-230
-
-to get started, try
-	./inference.py yolov5s-v7-coco media/traffic1_1080p.mp4
-
-First download will take a while. If it works, move on.
-
-Ensure the USB webcam is detected with:
-	v412-ctl --list-devices
-
-it should return this:
-
-	HD Pro Webcam C920 (usb-xhci-hcd.6.auto-1):
-		/dev/video20
-		/dev/video21
-		/dev/media2
-
-The subsequent command to get video going is:
-
-	./inference.py yolov5s-v7-coco usb:20
-
-
-
-
-## Moving on from the basics
-When using `create_inference_stream()`, the _network_ arguments' valid strings are found in:
-
-	/home/aetina/voyager-sdk/ax_models/zoo/yolo/keypoint_detection/
-
-## What was changed from the standard dev kit
-- WiFi was added
-- Keyboard locale was changed in OS GUI
-- SD card was added to try and alleviate eMMC from swap [Guide by Saad](https://github.com/laytll/axelera/blob/main/board_preparation/AetinaRK3588_MetisM2_setup.md#set-up-sd-card-to-extend-storage-and-swap-file)
-
-
-## Troubleshooting
-### Venv
-Seems better to activate the venv from ~/voyager-sdk/
-
-### metis is not detected when running an example
-`axdevice --refresh`
-
-### Python code just will not run
-Can be more reliable to use python3 to run code instead of relying on bash (_./_):
-
-	python3 inference.py yolov5s-v7-coco usb:20
