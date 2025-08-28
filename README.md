@@ -1,10 +1,3 @@
-## ToDo
-- ~~script for detection of metis and axrefresh on start~~
-- ~~ move cv2 functions to voyager~~
-- ~~test performance using raw numpy array not compressed jpg~~
-- when refreshing frontend it causes errors in logs
-- reorg folders so the .yaml is visible
-
 # Running the Brobot project
 This project is current tested for 1-1 only - multiple clients are not optimised well becuase there is no specific acknowedgement of recipt, and encoding happens for every client.
 
@@ -29,10 +22,19 @@ HD Pro Webcam C920 (usb-xhci-hcd.6.auto-1):
 4. Know the IP Address so you can point your frontend to this app
 `ip a | grep eth0 | grep inet`
 
-## Backend
-The filestructure was tested as follows. The Voyager SDK can be installed elsewhere but you need to adjust the commands to suit:
->home/voyager-sdk
->home/pioneer10-brobot-bnd
+
+## Project Structure
+
+```
+voyager-sdk/
+├──customers/
+│   └── yolo8lpose-custom.yaml
+pioneer10-brobot-bnd/
+├── tests/
+│   └── simple_test.html
+├── ll-application-advanced-api-ws.py
+└── README.md
+```
 
 Get the enviroment setup (axrefresh should be optional, but was always neccessary on my system)
 `cd /home/aetina/voyager-sdk && source venv/bin/activate && axdevice --refresh`
